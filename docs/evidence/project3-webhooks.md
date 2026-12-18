@@ -19,3 +19,9 @@ A live Bluefield Ops development-store test stored one `orders/create` and one
 `orders/updated` delivery for Shopify order ID `8863954141370`. The update followed
 an order tag edit. The temporary Codespaces receiver port was returned to private after
 verification. Writing the stored order to ERPNext remains pending.
+
+For Shopify order #1003, the worker held the initial delivery because it lacked an
+email. After the customer details were saved and the order was tagged, Shopify sent
+an update with the email. The worker created ERPNext draft SAL-ORD-2026-00619 for
+Ayumu Harino at USD 10.23. A second run found the same draft. The receiver port was
+returned to private after the test.
