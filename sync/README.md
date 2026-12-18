@@ -84,7 +84,20 @@ It locks the order while it checks and writes so concurrent runs through this wo
 cannot create duplicate drafts. The Shopify reference lets later runs find the saved
 draft or submitted order.
 
-Run the worker explicitly for each order. It supports active USD demo orders whose
+The worker supports active USD demo orders whose
 line subtotal matches the Shopify total and that have no taxes or discounts. Check
-the draft total before submitting. Existing orders are returned as-is. Automatic
-updates, customer creation, and unattended inbox processing remain pending.
+the draft total before submitting. Existing orders are returned as-is. Automatic updates to existing ERPNext orders and customer creation remain pending.
+
+## Process the inbox automatically
+
+Keep the webhook receiver and the poller running in separate terminals:
+
+```bash
+uv run python -m sync.poller
+```
+
+The poller checks every five seconds. Use `--once` to process one batch and exit.
+Postgres records each order's outcome in `ops.shopify_import_status`. A completed
+import is skipped on future runs. An order needing review becomes eligible again
+when a new webhook arrives, and failed ERPNext requests retry after one minute.
+The poller creates drafts for review. It does not submit them.
