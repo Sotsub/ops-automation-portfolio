@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     metabase_admin_email: str = "admin@example.com"
     metabase_admin_password: SecretStr | None = None
 
+    shopify_shop_domain: str | None = None
+    shopify_client_secret: SecretStr | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:
