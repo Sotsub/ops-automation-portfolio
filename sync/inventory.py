@@ -1,13 +1,15 @@
-"""Compare available stock for a mapped ERPNext item and Shopify location."""
+"""Compare or update stock for a mapped ERPNext item and Shopify location."""
 
 import argparse
 from decimal import Decimal
+from uuid import uuid4
 
 import httpx
 from dotenv import dotenv_values
 
 from erp.client import ErpClient
 from erp.seed_data import WAREHOUSE
+from pipeline.db import connect
 from shared.config import Settings
 
 VARIANTS = """
@@ -17,6 +19,7 @@ query InventoryComparison($search: String!) {
     nodes {
       sku
       inventoryItem {
+        id
         tracked
         inventoryLevels(first: 50) {
           pageInfo { hasNextPage }
@@ -69,13 +72,90 @@ def compare_stock(erp, shopify, token, sku, location_id):
     ]
     if levels["pageInfo"]["hasNextPage"] or len(quantities) != 1:
         raise ValueError("Expected one Shopify inventory level at the mapped location.")
-    return quantities[0], int(available)
+    return quantities[0], int(available), items[0]["id"]
+
+
+SET_QUANTITY = """
+mutation SetStock($input: InventorySetQuantitiesInput!, $key: String!) {
+  inventorySetQuantities(input: $input) @idempotent(key: $key) {
+    inventoryAdjustmentGroup { changes { name delta } }
+    userErrors { code message }
+  }
+}
+"""
+
+
+def update_stock(settings, shopify, token, location_id, sku, item_id, current, target):
+    request_id = str(uuid4())
+    with connect(settings) as conn:
+        with conn.transaction():
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS ops.sync_audit (
+                    request_id uuid PRIMARY KEY,
+                    shop_domain text NOT NULL,
+                    sku text NOT NULL,
+                    location_id text NOT NULL,
+                    before_quantity integer NOT NULL,
+                    target_quantity integer NOT NULL,
+                    status text NOT NULL,
+                    created_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            conn.execute(
+                "INSERT INTO ops.sync_audit "
+                "(request_id, shop_domain, sku, location_id, "
+                "before_quantity, target_quantity, status) "
+                "VALUES (%s, %s, %s, %s, %s, %s, 'pending')",
+                (request_id, settings.shopify_shop_domain, sku, location_id, current, target),
+            )
+        response = shopify.post(
+            "/admin/api/2026-10/graphql.json",
+            headers={"X-Shopify-Access-Token": token},
+            json={
+                "query": SET_QUANTITY,
+                "variables": {
+                    "key": request_id,
+                    "input": {
+                        "name": "available",
+                        "reason": "correction",
+                        "referenceDocumentUri": f"bluefield://inventory/{request_id}",
+                        "quantities": [
+                            {
+                                "inventoryItemId": item_id,
+                                "locationId": location_id,
+                                "quantity": target,
+                                "changeFromQuantity": current,
+                            }
+                        ],
+                    },
+                },
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        result = (payload.get("data") or {}).get("inventorySetQuantities") or {}
+        errors = payload.get("errors") or result.get("userErrors")
+        applied = not errors and bool(result.get("inventoryAdjustmentGroup"))
+        with conn.transaction():
+            conn.execute(
+                "UPDATE ops.sync_audit SET status = %s WHERE request_id = %s",
+                ("applied" if applied else "rejected", request_id),
+            )
+        if not applied:
+            codes = ", ".join(
+                e.get("code") or e.get("extensions", {}).get("code", "UNKNOWN")
+                for e in errors or []
+            )
+            raise ValueError(f"Shopify did not confirm the inventory adjustment. {codes}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sku")
     parser.add_argument("--location-id", required=True, help="numeric Shopify location ID")
+    parser.add_argument(
+        "--apply", action="store_true", help="write the verified quantity to Shopify"
+    )
     args = parser.parse_args()
     settings = Settings()
     client_id = dotenv_values(".env").get("SHOPIFY_CLIENT_ID")
@@ -109,9 +189,27 @@ def main():
         )
         response.raise_for_status()
         try:
-            current, target = compare_stock(
+            current, target, item_id = compare_stock(
                 erp, shopify, response.json()["access_token"], args.sku, location_id
             )
+            if args.apply and current != target:
+                if "write_inventory" not in response.json()["scope"].split(","):
+                    raise ValueError("Shopify has not granted write_inventory.")
+                update_stock(
+                    settings,
+                    shopify,
+                    response.json()["access_token"],
+                    location_id,
+                    args.sku,
+                    item_id,
+                    current,
+                    target,
+                )
+                current, _, _ = compare_stock(
+                    erp, shopify, response.json()["access_token"], args.sku, location_id
+                )
+                if current != target:
+                    raise ValueError("Shopify stock changed again after the update.")
         except ValueError as exc:
             parser.exit(1, f"Review needed: {exc}\n")
     print(

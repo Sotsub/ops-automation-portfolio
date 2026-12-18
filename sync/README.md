@@ -101,3 +101,17 @@ Postgres records each order's outcome in `ops.shopify_import_status`. A complete
 import is skipped on future runs. An order needing review becomes eligible again
 when a new webhook arrives, and failed ERPNext requests retry after one minute.
 The poller creates drafts for review. It does not submit them.
+
+## Compare inventory for the mapped demo SKU
+
+```bash
+uv run python -m sync.inventory BSC-CHM-001 --location-id 89325076666
+```
+
+This compares Shopify's **Shop location** with ERPNext **Stores - BSC**. The target
+for this demo is on-hand stock minus sales reservations, floored at zero. The
+command reads only by default. To write the difference for that SKU and location,
+add `--apply` after approving the app's `write_inventory` scope. The write checks
+that Shopify's available quantity has not changed since the comparison, then
+reads back the result. Attempts are recorded in `ops.sync_audit`. A pending
+record means the outcome was not confirmed. Check Shopify before retrying.
