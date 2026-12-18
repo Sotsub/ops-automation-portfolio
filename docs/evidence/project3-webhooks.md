@@ -25,3 +25,7 @@ email. After the customer details were saved and the order was tagged, Shopify s
 an update with the email. The worker created ERPNext draft SAL-ORD-2026-00619 for
 Ayumu Harino at USD 10.23. A second run found the same draft. The receiver port was
 returned to private after the test.
+
+For Shopify order #1004, the running poller created ERPNext Sales Order draft
+SAL-ORD-2026-00620 for Ayumu Harino at USD 10.23 without a manual import command.
+Postgres recorded the import as done. The receiver port was returned to private.
