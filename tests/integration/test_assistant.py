@@ -72,8 +72,11 @@ def test_sales_breakdown_shares_add_to_100(reader, kpi):
     assert abs(sum(r["revenue_share_pct"] for r in rows) - 100) < 0.3
 
 
-def test_ai_reader_can_only_read_the_ai_views(reader):
-    assert reader.execute("select count(*) from ai.customers").fetchone()[0] == 40
+def test_ai_reader_can_only_read_the_ai_views(reader, settings):
+    with db.connect(settings) as admin:
+        expected = admin.execute("select count(*) from marts.customers").fetchone()[0]
+    assert expected > 0
+    assert reader.execute("select count(*) from ai.customers").fetchone()[0] == expected
     for statement in (
         "select 1 from marts.customers limit 1",
         "select 1 from raw.erpnext_customer limit 1",

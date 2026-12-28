@@ -217,11 +217,13 @@ def test_errors_are_reported_without_the_key():
 
 def test_get_llm_needs_provider_model_and_key():
     with pytest.raises(SystemExit, match="AI_PROVIDER is blank"):
-        llm.get_llm(Settings(_env_file=None))
+        llm.get_llm(Settings(_env_file=None, ai_provider=""))
     with pytest.raises(SystemExit, match="not supported"):
         llm.get_llm(Settings(_env_file=None, ai_provider="other", ai_model="m", ai_api_key="k"))
     with pytest.raises(SystemExit, match="AI_MODEL is blank"):
-        llm.get_llm(Settings(_env_file=None, ai_provider="gemini", ai_api_key="k"))
+        llm.get_llm(Settings(_env_file=None, ai_provider="gemini", ai_model="", ai_api_key="k"))
+    with pytest.raises(SystemExit, match="AI_API_KEY is blank"):
+        llm.get_llm(Settings(_env_file=None, ai_provider="gemini", ai_model="m", ai_api_key=None))
     client = llm.get_llm(
         Settings(_env_file=None, ai_provider="Gemini", ai_model="m1", ai_api_key="k")
     )
