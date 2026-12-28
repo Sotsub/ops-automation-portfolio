@@ -1,0 +1,70 @@
+{
+  "demo": true,
+  "illustrative_examples": false,
+  "findings": [
+    {
+      "metric": "revenue_usd",
+      "period": "2026-10-01",
+      "basis": "month",
+      "value": "28779.19",
+      "comparison_period": "2026-09-01",
+      "comparison": "53429.63",
+      "percentage_change": "-46.14",
+      "direction": "down",
+      "threshold": {
+        "below": "30000"
+      },
+      "threshold_breached": true,
+      "severity": "warning",
+      "dimension": "territory",
+      "contributors": [
+        {
+          "dimension": "Southwest",
+          "change": "-8592.44"
+        },
+        {
+          "dimension": "West",
+          "change": "-5373.55"
+        },
+        {
+          "dimension": "Midwest",
+          "change": "-5366.81"
+        }
+      ],
+      "source": "marts.sales_lines",
+      "source_query": "reports.metrics.MONTHLY"
+    },
+    {
+      "metric": "invoices",
+      "period": "2026-10-01",
+      "basis": "month",
+      "value": "42",
+      "comparison_period": "2026-09-01",
+      "comparison": "67",
+      "percentage_change": "-37.31",
+      "direction": "down",
+      "threshold": {
+        "below": "40"
+      },
+      "threshold_breached": false,
+      "severity": "info",
+      "dimension": "territory",
+      "contributors": [
+        {
+          "dimension": "Southwest",
+          "change": "-8.00"
+        },
+        {
+          "dimension": "Midwest",
+          "change": "-6.00"
+        },
+        {
+          "dimension": "West",
+          "change": "-6.00"
+        }
+      ],
+      "source": "marts.sales_lines",
+      "source_query": "reports.metrics.MONTHLY"
+    }
+  ]
+}

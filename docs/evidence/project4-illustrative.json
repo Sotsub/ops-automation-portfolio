@@ -1,0 +1,106 @@
+{
+  "demo": true,
+  "illustrative_examples": true,
+  "findings": [
+    {
+      "metric": "out_of_stock",
+      "period": "2026-03-01",
+      "basis": "month",
+      "value": "4",
+      "comparison_period": "2026-02-01",
+      "comparison": "0",
+      "percentage_change": null,
+      "direction": "up",
+      "threshold": {
+        "above": "0"
+      },
+      "threshold_breached": true,
+      "severity": "warning",
+      "dimension": "region / category",
+      "contributors": [
+        {
+          "dimension": "South / Paper",
+          "change": "4.00"
+        }
+      ],
+      "source": "illustrative_samples",
+      "source_query": "reports.findings.SCENARIO_SQL"
+    },
+    {
+      "metric": "gross_margin_pct",
+      "period": "2026-06-01",
+      "basis": "month",
+      "value": "20.0",
+      "comparison_period": "2026-05-01",
+      "comparison": "40.0",
+      "percentage_change": "-50.00",
+      "direction": "down",
+      "threshold": {
+        "below": "30"
+      },
+      "threshold_breached": true,
+      "severity": "warning",
+      "dimension": "item_group",
+      "contributors": [
+        {
+          "dimension": "Paper",
+          "change": "-20.00"
+        }
+      ],
+      "source": "illustrative_samples",
+      "source_query": "reports.findings.SCENARIO_SQL"
+    },
+    {
+      "metric": "revenue_usd",
+      "period": "2026-06-01",
+      "basis": "month",
+      "value": "15000",
+      "comparison_period": "2026-05-01",
+      "comparison": "10000",
+      "percentage_change": "50.00",
+      "direction": "up",
+      "threshold": {
+        "below": "30000"
+      },
+      "threshold_breached": true,
+      "severity": "warning",
+      "dimension": "territory",
+      "contributors": [
+        {
+          "dimension": "South",
+          "change": "5000.00"
+        }
+      ],
+      "source": "illustrative_samples",
+      "source_query": "reports.findings.SCENARIO_SQL"
+    },
+    {
+      "metric": "overdue_usd",
+      "period": "2026-09-01",
+      "basis": "month",
+      "value": "13000",
+      "comparison_period": "2026-08-01",
+      "comparison": "3000",
+      "percentage_change": "333.33",
+      "direction": "up",
+      "threshold": {
+        "above": "10000"
+      },
+      "threshold_breached": true,
+      "severity": "warning",
+      "dimension": "customer_group",
+      "contributors": [
+        {
+          "dimension": "Education",
+          "change": "9500.00"
+        },
+        {
+          "dimension": "Retail",
+          "change": "500.00"
+        }
+      ],
+      "source": "illustrative_samples",
+      "source_query": "reports.findings.SCENARIO_SQL"
+    }
+  ]
+}

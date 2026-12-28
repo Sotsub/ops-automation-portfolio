@@ -1,0 +1,195 @@
+{
+  "name": "Bluefield monthly department reports",
+  "active": false,
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Monthly UTC",
+      "id": "3d307405-906a-5243-8ba5-688ea411ed7d",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 8 1 * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Run now",
+      "id": "2799a19c-8c46-5aaf-ab30-072e6d4b025a",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Departments",
+      "id": "ccad9641-0efb-5c21-bf57-1c618e9c075d",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const month = null; // Optional completed month for manual backfill. Reset before publishing.\nreturn ['finance', 'sales', 'operations'].map(department => ({json: {department, month}}));"
+      }
+    },
+    {
+      "name": "Run report",
+      "id": "33c02c88-d29a-5521-a773-cfda65f6b2c2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://REPLACE_WITH_DOCKER_GATEWAY:8092/reports/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 240000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Collect report alerts",
+      "id": "e9470bbe-9f17-5103-a13d-34effe29b9ec",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const issues = $input.all().flatMap(({json}, index) => {\n  if (['completed', 'awaiting_approval'].includes(json.status)) return [];\n  const department = json.department ?? $('Departments').all()[index]?.json.department ?? 'unknown';\n  const period = json.month ?? 'requested period';\n  const reason = json.status === 'stale' ? 'Reporting data is stale. Refresh the pipeline.'\n    : json.status === 'failed' ? 'Generation or delivery failed. Check the report service.'\n    : 'The report service request failed. Check its URL, credential and logs.';\n  return [`${department} \u00b7 ${period} \u00b7 ${reason}${json.run_id ? ' Run ' + json.run_id : ''}`];\n});\nif (!issues.length) return [];\nreturn [{json: {text: 'Bluefield demo department reports need attention\\n' + issues.join('\\n')}}];"
+      }
+    },
+    {
+      "name": "Slack alert",
+      "id": "8f5ebbc8-c275-5829-a6cc-87bc35f613f4",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ALERT_CHANNEL_ID"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      }
+    },
+    {
+      "name": "Mark run failed",
+      "id": "1de958aa-d372-5651-9f82-20208cf0455b",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "Department reports need attention. See Collect report alerts."
+      }
+    }
+  ],
+  "connections": {
+    "Monthly UTC": {
+      "main": [
+        [
+          {
+            "node": "Departments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Departments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Departments": {
+      "main": [
+        [
+          {
+            "node": "Run report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run report": {
+      "main": [
+        [
+          {
+            "node": "Collect report alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect report alerts": {
+      "main": [
+        [
+          {
+            "node": "Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack alert": {
+      "main": [
+        [
+          {
+            "node": "Mark run failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

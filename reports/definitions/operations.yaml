@@ -1,0 +1,12 @@
+department: operations
+audience: Warehouse manager
+schedule: monthly
+day_utc: 1
+hour_utc: 8
+comparison: previous_month
+channels: [mailpit, slack]
+approval_required: false
+metrics:
+  units_sold: {below: 500}
+  items_to_reorder: {above: 10}
+  out_of_stock: {above: 0}

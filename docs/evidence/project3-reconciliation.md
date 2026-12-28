@@ -37,3 +37,12 @@ the invitation, Slack confirmed membership. Manual n8n execution 9 succeeded
 at 11:50 UTC and Slack acknowledged one summary in #operations-alerts.
 The 30-day check reported one missing ERPNext order. The daily workflow
 was active with one trigger for 07:00 UTC. The first timed run is pending.
+
+## Recovery on 28 December 2026
+
+The [recovery log](../runbooks/project-3.md) distinguishes simulations from
+connected checks. Receiver runs c5483b6e2c834daaacb2b2fd9c09ddc3 and
+336bde318a76486fa99a2bdd33a62012 covered the unknown and corrected product.
+Reconciliation 77464fd536f64d14b24dd5937782d2a3 found one total difference
+and one missing ERP order. After restoration, 654baf6f14814725bacb66b1ae0693f3
+found only the missing order. Both compared four Shopify and three ERP orders.

@@ -172,7 +172,7 @@ class GeminiClient:
         raise AssertionError("unreachable")
 
 
-def get_llm(settings: Settings) -> GeminiClient:
+def get_llm(settings: Settings, *, retries: int = 4, timeout: float = 120.0) -> GeminiClient:
     """Build the client named by AI_PROVIDER. Fails clearly if .env isn't filled in."""
     provider = (settings.ai_provider or "").strip().lower()
     if not provider:
@@ -187,4 +187,9 @@ def get_llm(settings: Settings) -> GeminiClient:
         raise SystemExit("AI_MODEL is blank in .env. Set it to a free-tier Gemini model name.")
     if settings.ai_api_key is None or not settings.ai_api_key.get_secret_value().strip():
         raise SystemExit("AI_API_KEY is blank in .env. Create a free key in Google AI Studio.")
-    return GeminiClient(settings.ai_model.strip(), settings.ai_api_key.get_secret_value().strip())
+    return GeminiClient(
+        settings.ai_model.strip(),
+        settings.ai_api_key.get_secret_value().strip(),
+        retries=retries,
+        timeout=timeout,
+    )

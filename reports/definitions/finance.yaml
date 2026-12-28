@@ -1,0 +1,11 @@
+department: finance
+audience: Finance manager
+schedule: monthly
+day_utc: 1
+hour_utc: 8
+comparison: previous_month
+channels: [mailpit, slack]
+approval_required: true
+metrics:
+  gross_margin_pct: {below: 30}
+  overdue_usd: {above: 10000}

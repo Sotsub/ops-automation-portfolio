@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     metabase_admin_email: str = "admin@example.com"
     metabase_admin_password: SecretStr | None = None
 
+    department_reports_token: SecretStr | None = None
+    department_reports_max_age_hours: int = 48
+    department_reports_slack_channel: str | None = None
+    department_reports_finance_preview_channel: str | None = None
+    department_reports_sales_dashboard: str | None = None
+    department_reports_cash_dashboard: str | None = None
+    bluefield_slack_bot_token: SecretStr | None = None
+
     shopify_shop_domain: str | None = None
     reconciliation_token: SecretStr | None = None
     shopify_client_secret: SecretStr | None = None
