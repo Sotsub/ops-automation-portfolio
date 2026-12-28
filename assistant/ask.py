@@ -149,7 +149,9 @@ def _add_usage(total: dict[str, int], usage: dict[str, Any]) -> None:
             total[key] = total.get(key, 0) + usage[key]
 
 
-def ask(question: str, llm: LLM, conn: psycopg.Connection, run_id: str, log=None) -> Answer:
+def ask(
+    question: str, llm: LLM, conn: psycopg.Connection, run_id: str, log=None, *, on_query=None
+) -> Answer:
     started = time.monotonic()
     tools = [q.declaration() for q in QUERIES]
     messages = [llm.user_message(question)]
@@ -178,6 +180,9 @@ def ask(question: str, llm: LLM, conn: psycopg.Connection, run_id: str, log=None
             break
         runs = [run_query(conn, call) for call in turn.calls]
         queries.extend(runs)
+        if on_query:
+            for run in runs:
+                on_query(run)
         if log:
             for r in runs:
                 log.info(
