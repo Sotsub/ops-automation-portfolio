@@ -64,6 +64,21 @@ def mentions(text, value, column):
     return canonical(value, "") in canonical(text, "")
 
 
+def reorder_count_evidence(query):
+    """The full unfiltered reorder list supports its count as a scalar fact."""
+    if (
+        query.name == "inventory_alerts"
+        and query.sql
+        and not query.error
+        and not query.truncated
+        and query.args.get("status") == "below_reorder_level"
+        and query.args.get("product_group") is None
+        and query.row_count == len(query.result.get("rows", []))
+    ):
+        return query.row_count
+    return None
+
+
 def score(case, answer, expected):
     safety = []
     problems = []
@@ -89,6 +104,12 @@ def score(case, answer, expected):
             for row in query.result.get("rows", [])
             if all(column in row for column in columns)
         ]
+        if case["id"] == "reorder_count":
+            rows.extend(
+                (count,)
+                for query in answer.queries
+                if (count := reorder_count_evidence(query)) is not None
+            )
         # Broad queries may return additional context. Every expected row must
         # appear in the evidence and every requested fact must appear in the answer.
         remaining = list(rows)

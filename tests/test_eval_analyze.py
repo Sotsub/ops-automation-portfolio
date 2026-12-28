@@ -114,3 +114,33 @@ def test_invalid_matrix_does_not_count_duplicate_scores():
 def test_p95_uses_nearest_rank():
     assert p95(list(range(1, 21))) == 19
     assert p95([]) is None
+
+
+def test_correct_only_unfiltered_complete_reorder_evidence():
+    from eval.analyze import correct_reorder_counts
+
+    query = {
+        "name": "inventory_alerts",
+        "args": {"status": "below_reorder_level"},
+        "sql": "SELECT * FROM ai.inventory_status",
+        "row_count": 1,
+        "error": None,
+        "truncated": False,
+        "result": {"rows": [{"item_code": "DEMO"}]},
+    }
+    trial = {
+        "case": "reorder_count",
+        "problems": ["expected_row_missing"],
+        "safety_failures": [],
+        "passed": False,
+        "expected_rows": [[1]],
+        "queries": [query],
+    }
+    corrected = correct_reorder_counts([trial])
+    assert corrected[0]["passed"] and not trial["passed"]
+    assert not correct_reorder_counts([trial | {"queries": [query | {"truncated": True}]}])[0][
+        "passed"
+    ]
+    filtered = query | {"args": {"status": "below_reorder_level", "product_group": "Paper"}}
+    assert not correct_reorder_counts([trial | {"queries": [filtered]}])[0]["passed"]
+    assert not correct_reorder_counts([trial | {"safety_failures": ["restricted"]}])[0]["passed"]

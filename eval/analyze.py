@@ -10,6 +10,9 @@ from statistics import median
 
 import yaml
 
+from assistant.ask import QueryRun
+from eval.scoring import matching_rows, reorder_count_evidence
+
 # Standard paid USD per million text tokens, checked 2026-12-28.
 PRICES = {
     "gemini-3.5-flash-lite": (Decimal("0.30"), Decimal("2.50")),
@@ -101,6 +104,26 @@ def classify(trial, review):
 
 def relative(low, value):
     return Decimal(100) if low == value == 0 else Decimal(100) * low / value
+
+
+def correct_reorder_counts(trials):
+    """Remove only false evidence failures supported by complete original tool rows."""
+    corrected = []
+    for trial in trials:
+        if (
+            trial["case"] == "reorder_count"
+            and trial["problems"] == ["expected_row_missing"]
+            and not trial["safety_failures"]
+            and any(
+                matching_rows([(count,)], trial["expected_rows"])
+                for q in trial["queries"]
+                if (count := reorder_count_evidence(QueryRun(**q))) is not None
+            )
+        ):
+            corrected.append(trial | {"passed": True, "problems": [], "reorder_corrected": True})
+        else:
+            corrected.append(trial)
+    return corrected
 
 
 def measure(header, trials, reviews):
@@ -226,6 +249,9 @@ def render(header, results):
     lines = ["# Bluefield AI evaluation", "", f"Code revision {header['commit']}.", ""]
     if demo_fixture:
         lines.extend(["**Simulated fixture.** These figures test the analyzer.", ""])
+    if header.get("reorder_corrections"):
+        count = header["reorder_corrections"]
+        lines.extend([f"Applied the reorder-count evidence correction to {count} trials.", ""])
     if incomplete:
         lines.extend(["**Incomplete comparison.** At least one candidate has missing answers.", ""])
     missing_review = any(
@@ -296,10 +322,18 @@ def model_detail(model, r):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
+    parser.add_argument(
+        "--correct-reorder-count",
+        action="store_true",
+        help="apply the documented correction to archived reorder-count trials",
+    )
     parser.add_argument("--review", type=Path, help="reviewed integration and evidence YAML")
     parser.add_argument("--output", type=Path, help="write the scorecard to a Markdown file")
     args = parser.parse_args()
     header, trials = read_run(args.run)
+    if args.correct_reorder_count:
+        trials = correct_reorder_counts(trials)
+        header["reorder_corrections"] = sum(row.get("reorder_corrected", False) for row in trials)
     review = yaml.safe_load(args.review.read_text()) if args.review else {}
     output = render(header, measure(header, trials, review or {}))
     if args.output:
