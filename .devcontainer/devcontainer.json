@@ -16,7 +16,12 @@
   },
   "customizations": {
     "vscode": {
-      "extensions": ["ms-python.python", "charliermarsh.ruff", "anthropic.claude-code"]
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "anthropic.claude-code",
+        "openai.chatgpt"
+      ]
     }
   }
 }
