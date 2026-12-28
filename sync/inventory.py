@@ -1,7 +1,10 @@
 """Compare or update stock for a mapped ERPNext item and Shopify location."""
 
 import argparse
+import time
+from contextlib import contextmanager
 from decimal import Decimal
+from email.utils import parsedate_to_datetime
 from uuid import uuid4
 
 import httpx
@@ -11,6 +14,7 @@ from erp.client import ErpClient
 from erp.seed_data import WAREHOUSE
 from pipeline.db import connect
 from shared.config import Settings
+from shared.logging import get_logger, new_run_id
 
 VARIANTS = """
 query InventoryComparison($search: String!) {
@@ -149,6 +153,40 @@ def update_stock(settings, shopify, token, location_id, sku, item_id, current, t
             raise ValueError(f"Shopify did not confirm the inventory adjustment. {codes}")
 
 
+def retry_delay(header, interval):
+    try:
+        seconds = float(header)
+    except (TypeError, ValueError):
+        try:
+            seconds = parsedate_to_datetime(header).timestamp() - time.time()
+        except (ValueError, TypeError, AttributeError):
+            seconds = 0
+    return max(interval, seconds)
+
+
+def run_schedule(check, interval, sleep=time.sleep):
+    while True:
+        logger = get_logger("sync.inventory", new_run_id())
+        delay = interval
+        try:
+            check()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if interval is None or (status != 429 and status < 500):
+                raise
+            delay = retry_delay(exc.response.headers.get("Retry-After"), interval)
+            logger.warning("Inventory check deferred", extra={"status": status, "delay": delay})
+        except httpx.TransportError:
+            if interval is None:
+                raise
+            logger.warning("Connection interrupted", extra={"delay": delay})
+        else:
+            logger.info("Inventory check completed")
+        if interval is None:
+            return
+        sleep(delay)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sku")
@@ -156,8 +194,18 @@ def main():
     parser.add_argument(
         "--apply", action="store_true", help="write the verified quantity to Shopify"
     )
+    parser.add_argument("--interval-seconds", type=int, help="repeat after each completed check")
     args = parser.parse_args()
-    settings = Settings()
+    if args.interval_seconds is not None and args.interval_seconds < 1:
+        parser.error("--interval-seconds must be positive")
+    try:
+        run_schedule(lambda: sync_once(args), args.interval_seconds)
+    except ValueError as exc:
+        parser.exit(1, f"Review needed: {exc}\n")
+
+
+@contextmanager
+def clients(settings):
     client_id = dotenv_values(".env").get("SHOPIFY_CLIENT_ID")
     if not all(
         (
@@ -168,8 +216,7 @@ def main():
             settings.erpnext_api_secret,
         )
     ):
-        parser.exit(2, "Configure the Shopify and ERPNext credentials in .env.\n")
-    location_id = f"gid://shopify/Location/{args.location_id}"
+        raise ValueError("Configure the Shopify and ERPNext credentials in .env.")
     with (
         ErpClient(
             settings.erpnext_url,
@@ -188,30 +235,32 @@ def main():
             },
         )
         response.raise_for_status()
-        try:
-            current, target, item_id = compare_stock(
-                erp, shopify, response.json()["access_token"], args.sku, location_id
+        yield erp, shopify, response.json()
+
+
+def sync_once(args):
+    settings = Settings()
+    location_id = f"gid://shopify/Location/{args.location_id}"
+    with clients(settings) as (erp, shopify, auth):
+        current, target, item_id = compare_stock(
+            erp, shopify, auth["access_token"], args.sku, location_id
+        )
+        if args.apply and current != target:
+            if "write_inventory" not in auth["scope"].split(","):
+                raise ValueError("Shopify has not granted write_inventory.")
+            update_stock(
+                settings,
+                shopify,
+                auth["access_token"],
+                location_id,
+                args.sku,
+                item_id,
+                current,
+                target,
             )
-            if args.apply and current != target:
-                if "write_inventory" not in response.json()["scope"].split(","):
-                    raise ValueError("Shopify has not granted write_inventory.")
-                update_stock(
-                    settings,
-                    shopify,
-                    response.json()["access_token"],
-                    location_id,
-                    args.sku,
-                    item_id,
-                    current,
-                    target,
-                )
-                current, _, _ = compare_stock(
-                    erp, shopify, response.json()["access_token"], args.sku, location_id
-                )
-                if current != target:
-                    raise ValueError("Shopify stock changed again after the update.")
-        except ValueError as exc:
-            parser.exit(1, f"Review needed: {exc}\n")
+            current, _, _ = compare_stock(erp, shopify, auth["access_token"], args.sku, location_id)
+            if current != target:
+                raise ValueError("Shopify stock changed again after the update.")
     print(
         f"{args.sku} at Shopify location {args.location_id}: "
         f"{current} available, ERPNext target {target}."

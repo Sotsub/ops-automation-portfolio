@@ -115,3 +115,57 @@ add `--apply` after approving the app's `write_inventory` scope. The write check
 that Shopify's available quantity has not changed since the comparison, then
 reads back the result. Attempts are recorded in `ops.sync_audit`. A pending
 record means the outcome was not confirmed. Check Shopify before retrying.
+
+### Schedule inventory comparisons
+
+Run this from the repository root in an active Codespace.
+
+```bash
+uv run python -m sync.inventory BSC-CHM-001 --location-id 89325076666 --interval-seconds 300
+```
+
+The first comparison starts immediately. The next starts five minutes after the
+previous check finishes. Ctrl+C stops the process. Add `--apply` to enable the
+guarded writes described above. After a transport error, HTTP 429 or server
+error the scheduler starts a fresh comparison after the interval or the
+server's longer Retry-After delay. A mapping or permission error stops the job.
+
+## Reconcile demo orders and stock
+
+Start the inbox and poller once to initialize their tables. With Shopify
+read_orders and inventory access, ERPNext, Postgres and Metabase running, use
+
+```bash
+uv run python -m sync.reconcile --days 30 --threshold 0
+uv run python -m sync.dashboard
+```
+
+The window includes today in UTC and accepts 1–59 days. Shopify creation time
+selects orders. ERP-only references use the Sales Order transaction date.
+The job compares current Shopify shop-currency totals to ERP grand totals.
+Cancelled and fully delivered orders are distinct states. Drafts and partial
+fulfilments count as open. Inventory is a current snapshot of BSC-CHM-001.
+A gap must exceed the threshold to appear. Each successful run replaces the
+shop and window's open findings in ops.reconciliation_results in one transaction.
+The dashboard uses the latest 30-day snapshot. Review missing ERP orders against
+ops.shopify_import_status before replaying a delivery.
+
+### Daily n8n setup
+
+1. Set a random RECONCILIATION_TOKEN in the private .env. Create an n8n Header
+   Auth credential named Authorization with value `Bearer <same token>`.
+2. Find the Docker gateway with
+   `docker inspect bluefield-n8n-1 --format '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}'`.
+   Run `uv run uvicorn sync.reconcile_api:app --host 172.19.0.1 --port 8091`
+   using that address. Keep the service and Codespace running for scheduled jobs.
+3. Import reconcile.n8n.json into n8n. Check the gateway in the Reconcile node,
+   select the header credential and test that node. Its text includes counts
+   and links for up to 20 findings.
+4. The exported Slack summary node starts disabled. Use the same Slack API
+   credential and channel ID in Check Slack membership and Slack summary.
+   The bot needs channels:read and chat:write for the public demo channel.
+   Invite the bot to the channel. Verify the destination, enable Slack summary
+   and publish. Run now sends a summary when the bot is a member. Otherwise
+   the workflow ends after the membership check. Inspect that node for API errors.
+   The workflow runs daily at 07:00 UTC. Restart the private service after
+   a Codespace restart and recheck the Docker gateway in step 2.

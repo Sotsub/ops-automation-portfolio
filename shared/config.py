@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     metabase_admin_password: SecretStr | None = None
 
     shopify_shop_domain: str | None = None
+    reconciliation_token: SecretStr | None = None
     shopify_client_secret: SecretStr | None = None
 
 

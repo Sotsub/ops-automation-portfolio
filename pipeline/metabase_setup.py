@@ -104,14 +104,18 @@ def ensure_database(mb: Metabase, settings: Settings) -> int:
     return db_id
 
 
-def ensure_collection(mb: Metabase) -> int:
+def ensure_collection(
+    mb: Metabase,
+    name: str = d.COLLECTION,
+    description: str = "Project 1 dashboards. Demo data only.",
+) -> int:
     for collection in mb.call("GET", "/api/collection"):
-        if collection.get("name") == d.COLLECTION and not collection.get("archived"):
+        if collection.get("name") == name and not collection.get("archived"):
             return collection["id"]
     return mb.call(
         "POST",
         "/api/collection",
-        json={"name": d.COLLECTION, "description": "Project 1 dashboards. Demo data only."},
+        json={"name": name, "description": description},
     )["id"]
 
 
@@ -136,10 +140,10 @@ def card_payload(card: d.Card, db_id: int, collection_id: int) -> dict[str, Any]
     }
 
 
-def ensure_cards(mb: Metabase, db_id: int, collection_id: int) -> dict[str, int]:
+def ensure_cards(mb: Metabase, db_id: int, collection_id: int, cards=d.CARDS) -> dict[str, int]:
     existing = collection_items(mb, collection_id, "card")
     ids = {}
-    for card in d.CARDS:
+    for card in cards:
         payload = card_payload(card, db_id, collection_id)
         if card.name in existing:
             mb.call("PUT", f"/api/card/{existing[card.name]}", json=payload)
@@ -179,10 +183,12 @@ def dashcards(dashboard: d.Dashboard, card_ids: dict[str, int]) -> list[dict[str
     return cards
 
 
-def ensure_dashboards(mb: Metabase, collection_id: int, card_ids: dict[str, int]) -> dict[str, int]:
+def ensure_dashboards(
+    mb: Metabase, collection_id: int, card_ids: dict[str, int], dashboards=d.DASHBOARDS
+) -> dict[str, int]:
     existing = collection_items(mb, collection_id, "dashboard")
     ids = {}
-    for dashboard in d.DASHBOARDS:
+    for dashboard in dashboards:
         dash_id = (
             existing.get(dashboard.name)
             or mb.call(
